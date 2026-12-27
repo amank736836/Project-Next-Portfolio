@@ -1,7 +1,7 @@
 import { getScalekitClient } from '@/lib/scalekit';
 import { getDefaultScopes } from '@/lib/scalekit';
 import { setOAuthState } from '@/lib/cookies';
-import { getAuthCallbackUrl } from '@/lib/config';
+import { getAuthCallbackUrl, getSafeRedirectPath } from '@/lib/config';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
@@ -15,17 +15,7 @@ export async function GET(request) {
   const nextUrl = searchParams.get('next') || '/dashboard';
 
   // Validate next URL to prevent open redirect attacks
-  let safeNextUrl = '/dashboard';
-  try {
-    const url = new URL(nextUrl, requestUrl);
-    // Only allow relative paths (same origin)
-    if (url.origin === requestUrl.origin && url.pathname.startsWith('/')) {
-      safeNextUrl = url.pathname + url.search;
-    }
-  } catch (error) {
-    // If URL parsing fails, use default
-    console.warn('Invalid next URL:', nextUrl);
-  }
+  const safeNextUrl = getSafeRedirectPath(nextUrl, requestUrl.toString(), '/dashboard');
 
   // Generate cryptographically secure state for CSRF protection
   const state = crypto.randomBytes(32).toString('base64url');

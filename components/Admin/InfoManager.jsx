@@ -6,6 +6,7 @@ import { useSuccessToast, useErrorToast } from './Toast';
 import { useEjectConfirm } from './ConfirmModal';
 import { EmptyInfo } from './EmptyState';
 import { calculateAge } from '@/lib/utils';
+import DOMPurify from 'isomorphic-dompurify';
 import IdentityModal from './IdentityModal';
 import { IdentityCard, IdentityEmptySearch, IdentitySection, IdentityFieldRow } from './IdentityCard';
 
@@ -64,7 +65,6 @@ function getFieldGroup(fieldId) {
 }
 
 function sanitize(html) {
-  const DOMPurify = require('isomorphic-dompurify');
   return DOMPurify.sanitize(html ?? '', { ALLOWED_TAGS: ['span', 'b', 'i', 'em', 'strong', 'br'], ALLOWED_ATTR: ['class'] });
 }
 

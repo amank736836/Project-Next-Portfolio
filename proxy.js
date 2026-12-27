@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getSession, isTokenExpired } from '@/lib/cookies';
+import { getSession } from '@/lib/cookies';
+import { isAuthorizedAdmin } from '@/lib/config';
 
 const PROTECTED_PATHS = ['/admin', '/dashboard'];
 const PUBLIC_API_PATHS = ['/api/auth'];
@@ -7,8 +8,18 @@ const PROTECTED_WRITE_API_PATHS = ['/api/admin', '/api/auth/logout', '/api/auth/
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 60;
+const RATE_LIMIT_PRUNE_THRESHOLD = 500;
 
 const rateLimitStore = new Map();
+
+function pruneExpiredRateLimits(now) {
+  if (rateLimitStore.size < RATE_LIMIT_PRUNE_THRESHOLD) return;
+  for (const [entryKey, entry] of rateLimitStore.entries()) {
+    if (now > entry.resetAt) {
+      rateLimitStore.delete(entryKey);
+    }
+  }
+}
 
 function getClientIp(request) {
   const forwarded = request.headers.get('x-forwarded-for');
@@ -73,6 +84,7 @@ function tooManyRequests(retryAfterSeconds) {
  */
 function enforceRateLimitInMemory(key) {
   const now = Date.now();
+  pruneExpiredRateLimits(now);
 
   const current = rateLimitStore.get(key);
   if (!current || now > current.resetAt) {
@@ -144,17 +156,20 @@ export async function proxy(request) {
   const { pathname } = request.nextUrl;
   const { method } = request;
 
-  const shouldProtectWriteApi = isProtectedWriteApi(pathname) && isMutatingMethod(method);
+  const shouldRateLimit =
+    (isProtectedWriteApi(pathname) && isMutatingMethod(method)) ||
+    (pathname === '/api/csp-report' && method === 'POST');
 
-  if (shouldProtectWriteApi) {
+  if (shouldRateLimit) {
     const limited = await enforceRateLimit(request);
     if (limited) {
       return limited;
     }
+  }
 
-    if (!hasValidSameOrigin(request)) {
-      return NextResponse.json({ error: 'CSRF validation failed' }, { status: 403 });
-    }
+  const shouldProtectWriteApi = isProtectedWriteApi(pathname) && isMutatingMethod(method);
+  if (shouldProtectWriteApi && !hasValidSameOrigin(request)) {
+    return NextResponse.json({ error: 'CSRF validation failed' }, { status: 403 });
   }
 
   const isApiAdminRoute = pathname.startsWith('/api/admin');
@@ -180,10 +195,9 @@ export async function proxy(request) {
       return NextResponse.redirect(loginUrl);
     }
 
-    const AUTHORIZED_EMAIL = process.env.AUTHORIZED_ADMIN_EMAIL || 'amankarguwal0@gmail.com';
     const userEmail = session.user?.email;
 
-    if (userEmail !== AUTHORIZED_EMAIL) {
+    if (!isAuthorizedAdmin(userEmail)) {
       if (isApiAdminRoute) {
         return NextResponse.json({ error: 'Forbidden: Unauthorized Email' }, { status: 403 });
       }

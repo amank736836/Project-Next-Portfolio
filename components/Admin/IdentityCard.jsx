@@ -1,13 +1,12 @@
 'use client';
 
 import React from 'react';
+import DOMPurify from 'isomorphic-dompurify';
 import { FiEdit3, FiTrash2, FiSearch, FiEye, FiEyeOff, FiCopy } from 'react-icons/fi';
 import { calculateAge } from '@/lib/utils';
 
-const sanitize = (html) => {
-  const DOMPurify = require('isomorphic-dompurify');
-  return DOMPurify.sanitize(html ?? '', { ALLOWED_TAGS: ['span', 'b', 'i', 'em', 'strong', 'br'], ALLOWED_ATTR: ['class'] });
-};
+const sanitize = (html) =>
+  DOMPurify.sanitize(html ?? '', { ALLOWED_TAGS: ['span', 'b', 'i', 'em', 'strong', 'br'], ALLOWED_ATTR: ['class'] });
 
 export const IdentityFieldRow = React.memo(({ item, fieldConfig, index, onEdit, onDelete, onToggleVisibility, isHidden }) => {
   const displayValue = item.id === 'age' && item.value.includes('/') 

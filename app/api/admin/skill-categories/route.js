@@ -1,14 +1,13 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
-import { isAuthenticated } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 
 const NO_CACHE = { 'Cache-Control': 'no-store, private, must-revalidate' };
 
 export async function GET() {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { data, error } = await supabase
@@ -21,9 +20,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { name } = await request.json();
@@ -59,9 +57,8 @@ export async function POST(request) {
 }
 
 export async function DELETE(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
@@ -74,7 +71,7 @@ export async function DELETE(request) {
 
   const { data: cat } = await supabase
     .from('skill_categories')
-    .select('is_default')
+    .select('is_default, name')
     .eq('id', id)
     .single();
 
@@ -91,18 +88,19 @@ export async function DELETE(request) {
 
   await logAudit({ action: 'delete', resourceType: 'skill_categories', resourceId: id, oldData: cat, request });
 
-  await supabase
-    .from('skills')
-    .update({ category: 'General' })
-    .eq('category', cat?.name);
+  if (cat?.name) {
+    await supabase
+      .from('skills')
+      .update({ category: 'General' })
+      .eq('category', cat.name);
+  }
 
   return NextResponse.json({ success: true }, { headers: NO_CACHE });
 }
 
 export async function PUT(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { id, display_order } = await request.json();

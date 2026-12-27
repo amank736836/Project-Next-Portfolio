@@ -1,8 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
+import { createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 
+const MAX_BODY_BYTES = 16 * 1024; // 16 KB cap for CSP reports
 const NO_CONTENT = () => new Response(null, { status: 204 });
 
 function normalizeReport(body) {
@@ -43,7 +44,23 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Invalid content type' }, { status: 400 });
     }
 
-    const body = await request.json();
+    const contentLength = Number(request.headers.get('content-length') || 0);
+    if (contentLength > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+    }
+
+    const rawText = await request.text();
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_BODY_BYTES) {
+      return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+    }
+
+    let body;
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+    }
+
     const report = normalizeReport(body);
     if (!report || typeof report !== 'object') {
       return NextResponse.json({ error: 'Invalid report payload' }, { status: 400 });
@@ -51,10 +68,7 @@ export async function POST(request) {
 
     if (isReportNoise(report)) return NO_CONTENT();
 
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.SERVICE_ROLE_KEY
-    );
+    const supabase = await createAdminClient();
 
     const { error } = await supabase.from('csp_reports').insert({
       document_uri: report['document-uri'] || report.documentURL,

@@ -60,7 +60,7 @@ export const metadata = {
   },
 };
 
-export default async function RootLayout({ children }) {
+export default function RootLayout({ children }) {
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "Person",
@@ -82,7 +82,10 @@ export default async function RootLayout({ children }) {
       // before hydration (inline script / ThemeController), which React would flag.
     <html lang="en" className={`${outfit.variable} ${poppins.variable}`} suppressHydrationWarning>
       <body>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
+        />
         {children}
         <Analytics />
         <SpeedInsights />

@@ -1,14 +1,21 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
-import { isAuthenticated } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 
 const NO_CACHE = { 'Cache-Control': 'no-store, private, must-revalidate' };
+const ALLOWED_SETTING_FIELDS = ['key', 'value', 'title', 'description', 'type', 'options'];
+
+function sanitizeSettingItem(item) {
+  if (!item || typeof item !== 'object') return {};
+  return Object.fromEntries(
+    Object.entries(item).filter(([key]) => ALLOWED_SETTING_FIELDS.includes(key))
+  );
+}
 
 export async function GET() {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { data, error } = await supabase
@@ -21,9 +28,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const body = await request.json();
@@ -48,24 +54,27 @@ export async function POST(request) {
 }
 
 export async function PUT(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const info = await request.json();
-  const payload = Array.isArray(info) ? info : [info];
+  const rawPayload = Array.isArray(info) ? info : [info];
+  const payload = rawPayload.map(sanitizeSettingItem).filter((row) => Boolean(row.key));
+
+  if (payload.length === 0) {
+    return NextResponse.json({ error: 'No valid setting entries provided' }, { status: 400, headers: NO_CACHE });
+  }
 
   const { error } = await supabase.from('user_settings').upsert(payload);
   if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: NO_CACHE });
-  await logAudit({ action: 'update', resourceType: 'user_settings', resourceId: payload?.[0]?.key, newData: payload, request });
+  await logAudit({ action: 'update', resourceType: 'user_settings', resourceId: payload[0].key, newData: payload, request });
   return NextResponse.json({ success: true }, { headers: NO_CACHE });
 }
 
 export async function DELETE(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { searchParams } = new URL(request.url);

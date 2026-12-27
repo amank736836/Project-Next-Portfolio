@@ -77,8 +77,14 @@ export default function AdminLayout({ children }) {
         const data = await res.json();
         
         if (!data.authenticated) {
-          // Redirect to logout page which will handle Scalekit logout and clear cookies
-          window.location.href = '/api/auth/logout';
+          // Trigger POST logout to clear cookies and obtain Scalekit logout URL
+          try {
+            const logoutRes = await fetch('/api/auth/logout', { method: 'POST' });
+            const logoutData = await logoutRes.json().catch(() => ({}));
+            window.location.href = logoutData.logoutUrl || '/';
+          } catch {
+            window.location.href = '/';
+          }
           return;
         }
 

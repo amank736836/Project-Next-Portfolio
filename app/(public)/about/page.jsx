@@ -73,7 +73,7 @@ export default async function About() {
               <Info data={personalInfo} />
             </ul>
             <div className="mt-12 flex flex-row flex-wrap items-center justify-center gap-4 sm:gap-8 reveal delay-4">
-              <a href="/assets/Aman_Resume.pdf" download="" className="button">
+              <a href="/api/resume/download" className="button">
                 Download Cv
                 <span className="button__icon">
                   <FaDownload />

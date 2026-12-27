@@ -40,21 +40,13 @@ async function handleLogout(request) {
     return NextResponse.redirect(logoutUrl);
   } catch (error) {
     console.error('Logout error:', error);
-    // Even if there's an error, clear the session and redirect home
+    // Even if there's an error, clear the session and return safe fallback URL
     await clearSession();
-    const fallbackUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    if (request.method === 'POST') {
-      return NextResponse.json({ logoutUrl: fallbackUrl });
-    }
-    return NextResponse.redirect(fallbackUrl);
+    const fallbackUrl = getSiteUrl();
+    return NextResponse.json({ logoutUrl: fallbackUrl });
   }
 }
 
 export async function POST(request) {
-  return await handleLogout(request);
-}
-
-// Also handle GET for compatibility
-export async function GET(request) {
   return await handleLogout(request);
 }

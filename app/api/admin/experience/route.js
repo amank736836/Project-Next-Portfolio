@@ -1,14 +1,13 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
-import { isAuthenticated } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 
 const NO_CACHE = { 'Cache-Control': 'no-store, private, must-revalidate' };
 
 export async function GET() {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { data, error } = await supabase.from('experience').select('*').order('id', { ascending: true });
@@ -18,9 +17,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const item = await request.json();
@@ -31,9 +29,8 @@ export async function POST(request) {
 }
 
 export async function PUT(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const body = await request.json();
@@ -54,9 +51,8 @@ export async function PUT(request) {
 }
 
 export async function DELETE(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   try {
     const supabase = await createAdminClient();

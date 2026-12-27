@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server';
 import { getScalekitClient } from '@/lib/scalekit';
 import { getOAuthState, clearOAuthState, setSession, setOAuthState, clearSession } from '@/lib/cookies';
-import { getAuthCallbackUrl } from '@/lib/config';
+import { getAuthCallbackUrl, isAuthorizedAdmin, getSafeRedirectPath } from '@/lib/config';
 import { cookies } from 'next/headers';
 import { decodeJwt } from 'jose';
 import crypto from 'node:crypto';
+
+function timingSafeEqualString(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 // Premium Glassmorphic Cyber-Luxe Error Screen
 function escapeHtml(str) {
@@ -76,7 +84,7 @@ function renderErrorPage(title, description, code = 'AUTH_ERROR') {
       content: '';
       position: absolute;
       width: 500px;
-      height: 500px
+      height: 500px;
       background: radial-gradient(circle, var(--error-glow) 0%, transparent 70%);
       bottom: -150px;
       right: -150px;
@@ -320,8 +328,8 @@ export async function GET(request) {
   try {
     // Validate state to prevent CSRF attacks
     const savedState = await getOAuthState();
-    if (!state || state !== savedState) {
-      console.warn(`[Auth Callback] CSRF State mismatch. Expected: ${savedState}, Received: ${state}`);
+    if (!state || !savedState || !timingSafeEqualString(state, savedState)) {
+      console.warn('[Auth Callback] CSRF State mismatch.');
       return renderErrorPage(
         'CSRF Shield Active',
         'The anti-forgery token received from the identity provider is invalid or expired. Please re-initiate login.',
@@ -397,13 +405,12 @@ export async function GET(request) {
     };
 
     // Authorized Email Check
-    const AUTHORIZED_EMAIL = process.env.AUTHORIZED_EMAIL || process.env.AUTHORIZED_ADMIN_EMAIL || 'amankarguwal0@gmail.com';
-    if (user.email !== AUTHORIZED_EMAIL) {
-      console.log(`[Auth Callback] Unauthorized email: ${user.email}. Restricting to ${AUTHORIZED_EMAIL}`);
+    if (!isAuthorizedAdmin(user.email)) {
+      console.log(`[Auth Callback] Unauthorized email attempt: ${user.email || 'unknown'}`);
       
       // Clear auth_next cookie so retry doesn't redirect back to /admin
       const cookieStore = await cookies();
-      cookieStore.delete('auth_next', { path: '/' });
+      cookieStore.delete({ name: 'auth_next', path: '/' });
       
       return renderErrorPage(
         'Access Level Restriction',
@@ -415,13 +422,13 @@ export async function GET(request) {
     // Save session in cookie
     await setSession(session);
 
-    // Get the stored next URL for deep link preservation
+    // Get the stored next URL for deep link preservation and re-validate same-origin
     const cookieStore = await cookies();
     const nextUrlCookie = cookieStore.get('auth_next');
-    const nextUrl = nextUrlCookie ? nextUrlCookie.value : '/dashboard';
+    const nextUrl = getSafeRedirectPath(nextUrlCookie?.value, request.url, '/dashboard');
 
     // Clear the next URL cookie
-    cookieStore.delete('auth_next', { path: '/' });
+    cookieStore.delete({ name: 'auth_next', path: '/' });
 
     // Redirect to the stored URL or dashboard
     return NextResponse.redirect(new URL(nextUrl, request.url));

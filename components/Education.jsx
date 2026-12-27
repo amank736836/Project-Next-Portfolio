@@ -1,6 +1,13 @@
 import parse from "html-react-parser";
+import DOMPurify from "isomorphic-dompurify";
 import { FaGraduationCap, FaBriefcase } from "react-icons/fa";
 import TiltCard from "@/components/ui/TiltCard";
+
+const sanitizeTitle = (html) =>
+  DOMPurify.sanitize(html ?? '', {
+    ALLOWED_TAGS: ['span', 'b', 'i', 'em', 'strong', 'br'],
+    ALLOWED_ATTR: ['class'],
+  });
 
 const Education = ({ data, type }) => {
   if (!data || data.length === 0) return null;
@@ -15,7 +22,7 @@ const Education = ({ data, type }) => {
               {type === 'experience' ? <FaBriefcase /> : <FaGraduationCap />}
             </div>
             <span className="resume__date">{val.year}</span>
-            <h3 className="resume__subtitle">{parse(val.title)}</h3>
+            <h3 className="resume__subtitle">{parse(sanitizeTitle(val.title))}</h3>
             <p className="resume__description">{val.description}</p>
             {val.gpa && (
               <div className="resume__detail">

@@ -1,12 +1,12 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
-import { isAuthenticated } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 import { logAudit } from '@/lib/audit';
 
-const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
 export async function GET() {
-  if (!await isAuthenticated()) return unauthorized();
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   try {
     const supabase = await createAdminClient();
@@ -24,7 +24,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
-  if (!await isAuthenticated()) return unauthorized();
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   try {
     const formData = await request.formData();

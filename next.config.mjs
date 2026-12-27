@@ -1,3 +1,36 @@
+const isDev = process.env.NODE_ENV !== 'production';
+
+function getSupabaseOrigin() {
+	const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+	if (!rawUrl) return 'https://*.supabase.co';
+	try {
+		return new URL(rawUrl).origin;
+	} catch {
+		return 'https://*.supabase.co';
+	}
+}
+
+const scriptSrc = [
+	"'self'",
+	"'unsafe-inline'",
+	...(isDev ? ["'unsafe-eval'"] : []),
+	'https://fonts.googleapis.com',
+	'https://va.vercel-scripts.com',
+	'https://vercel.live',
+].join(' ');
+
+const connectSrc = [
+	"'self'",
+	'https://res.cloudinary.com',
+	'https://api.scalekit.com',
+	'https://va.vercel-scripts.com',
+	getSupabaseOrigin(),
+	'https://www.vercel-status.com',
+	'https://www.githubstatus.com',
+	'https://vercel.live',
+	'wss://ws-us3.pusher.com',
+].join(' ');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
 	poweredByHeader: false,
@@ -46,9 +79,10 @@ const nextConfig = {
 		formats: ['image/avif', 'image/webp'],
 		minimumCacheTTL: 60 * 60 * 24,
 		qualities: [75, 80, 85],
-		// Allow unoptimized images for local assets that might fail optimization
+		// Sandboxed SVG handling required for codolio.svg rendered via next/image
 		dangerouslyAllowSVG: true,
 		contentDispositionType: 'attachment',
+		contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
 	},
 
 	async headers() {
@@ -80,19 +114,19 @@ const nextConfig = {
 						key: 'Content-Security-Policy',
 						value: [
 							"default-src 'self'",
-							"script-src 'self' 'unsafe-inline' 'unsafe-eval' https://fonts.googleapis.com https://va.vercel-scripts.com https://vercel.live",
+							`script-src ${scriptSrc}`,
 							"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
 							"font-src 'self' https://fonts.gstatic.com https://vercel.live data:",
 							"img-src 'self' data: https: blob:",
-						"connect-src 'self' https://res.cloudinary.com https://api.scalekit.com https://va.vercel-scripts.com https://ptjssukfxkxtlbehxdqk.supabase.co https://www.vercel-status.com https://www.githubstatus.com https://vercel.live wss://ws-us3.pusher.com",
-						// frame-src allows any https origin: project live previews are
-						// admin-managed and deployed on arbitrary hosts (Vercel, Render, ...).
-						"frame-src 'self' https: blob:",
+							`connect-src ${connectSrc}`,
+							// frame-src allows any https origin: project live previews are
+							// admin-managed and deployed on arbitrary hosts (Vercel, Render, ...).
+							"frame-src 'self' https: blob:",
 							"frame-ancestors 'self'",
 							"base-uri 'self'",
 							"form-action 'self' https://formspree.io",
-							"report-uri /api/csp-report",
-							"report-to csp-endpoint",
+							'report-uri /api/csp-report',
+							'report-to csp-endpoint',
 						].join('; '),
 					},
 				],
@@ -123,10 +157,6 @@ const nextConfig = {
 		resolveAlias: {
 			'@/*': './*',
 		},
-	},
-
-	typescript: {
-		ignoreBuildErrors: true,
 	},
 };
 

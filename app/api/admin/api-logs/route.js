@@ -1,26 +1,35 @@
 import { createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
-import { isAuthenticated } from '@/lib/auth';
+import { requireAdmin } from '@/lib/auth';
 
 const NO_CACHE = { 'Cache-Control': 'no-store, private, must-revalidate' };
-const unauthorized = () => NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
+
+function parsePositiveInt(value, fallback) {
+  const parsed = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function escapeLikePattern(str) {
+  return str.replace(/[\\%_]/g, '\\$&');
+}
 
 export async function GET(request) {
-  if (!await isAuthenticated()) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_CACHE });
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const { searchParams } = new URL(request.url);
 
   // Pagination
-  const page = Math.max(1, parseInt(searchParams.get('page') || '1'));
-  const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') || '50')));
+  const page = parsePositiveInt(searchParams.get('page'), 1);
+  const limit = Math.min(100, parsePositiveInt(searchParams.get('limit'), 50));
   const offset = (page - 1) * limit;
 
   // Filters
   const endpoint = searchParams.get('endpoint');
-  const status = searchParams.get('status') ? parseInt(searchParams.get('status')) : null;
+  const rawStatus = searchParams.get('status');
+  const parsedStatus = rawStatus ? Number.parseInt(rawStatus, 10) : null;
+  const status = Number.isFinite(parsedStatus) ? parsedStatus : null;
   const hasError = searchParams.get('hasError') === 'true';
   const from = searchParams.get('from');
   const to = searchParams.get('to');
@@ -33,9 +42,9 @@ export async function GET(request) {
     .range(offset, offset + limit - 1);
 
   if (endpoint) {
-    query = query.ilike('endpoint', `%${endpoint}%`);
+    query = query.ilike('endpoint', `%${escapeLikePattern(endpoint)}%`);
   }
-  if (status) {
+  if (status !== null) {
     query = query.eq('status_code', status);
   }
   if (hasError) {
@@ -69,18 +78,14 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  // Defense in depth: the proxy already guards /api/admin writes, but this
-  // route must not rely on that alone (api_logs contains operational data).
-  if (!await isAuthenticated()) {
-    return unauthorized();
-  }
+  const authError = await requireAdmin();
+  if (authError) return authError;
 
   const supabase = await createAdminClient();
   const body = await request.json();
 
-  // Validate required fields
   if (!body.endpoint || !body.method) {
-    return NextResponse.json({ error: 'Missing required fields: endpoint, method' }, { status: 400 });
+    return NextResponse.json({ error: 'Missing required fields: endpoint, method' }, { status: 400, headers: NO_CACHE });
   }
 
   const logEntry = {
@@ -102,9 +107,8 @@ export async function POST(request) {
 
   if (error) {
     console.error('Failed to log API call:', error);
-    // Don't fail the request if logging fails
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: 500, headers: NO_CACHE });
   }
 
-  return NextResponse.json({ success: true, data: data?.[0] }, { status: 201 });
+  return NextResponse.json({ success: true, data: data?.[0] }, { status: 201, headers: NO_CACHE });
 }
